@@ -1,0 +1,11 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /ws/
+Disallow: /lobby
+Disallow: /game
+Disallow: /summary
+Disallow: /privacy
+Disallow: /polityka-prywatnosci
+
+Sitemap: https://geopactum.com/sitemap.xml

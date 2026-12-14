@@ -1,0 +1,11 @@
+[tool.ruff]
+target-version = "py312"
+
+[tool.ruff.lint]
+ignore = [
+    "B008",   # FastAPI Depends() in route argument defaults
+    "BLE001", # Intentional broad exception guards in async/AI/cleanup loops
+    "S110",   # Intentional try-except-pass fallbacks
+    "TRY004", # Pydantic validators and decoders intentionally raise ValueError
+]
+

@@ -1,0 +1,335 @@
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  mongodb:
+    image: mongo:7.0
+    restart: unless-stopped
+    logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - SETUID
+      - SETGID
+      - DAC_OVERRIDE
+      - FOWNER
+    command:
+      [
+        "mongod",
+        "--wiredTigerCacheSizeGB",
+        "${MONGO_WIREDTIGER_CACHE_GB:-0.5}",
+      ]
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME:-geopactum_admin}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD:?MONGO_INITDB_ROOT_PASSWORD is required}
+      MONGO_INITDB_DATABASE: ${MONGODB_DB:-strategy_game}
+    volumes:
+      - mongodb_data:/data/db
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "mongosh --quiet --norc --eval \"const a=db.getSiblingDB('admin'); if(!a.auth(process.env.MONGO_INITDB_ROOT_USERNAME,process.env.MONGO_INITDB_ROOT_PASSWORD)){quit(1);} print(db.adminCommand('ping').ok);\" | grep -q 1",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    networks:
+      - internal
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 768M
+          pids: 256
+        reservations:
+          cpus: "0.4"
+          memory: 512M
+
+  mongodb-backup:
+    image: mongo:7.0
+    restart: unless-stopped
+    logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - DAC_OVERRIDE
+      - FOWNER
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME:-geopactum_admin}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD:?MONGO_INITDB_ROOT_PASSWORD is required}
+      MONGODB_DB: ${MONGODB_DB:-strategy_game}
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-7}
+      BACKUP_INTERVAL_SECONDS: ${BACKUP_INTERVAL_SECONDS:-86400}
+    volumes:
+      - ./backups/mongodb:/backups
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        umask 077
+        CFG="/tmp/.mongodump.yml"
+        while true; do
+          TS="$$(date -u +%Y%m%dT%H%M%SZ)"
+          OUT="/backups/geopactum_$${TS}.archive.gz"
+          TMP="$${OUT}.tmp"
+          awk 'BEGIN{pw=ENVIRON["MONGO_INITDB_ROOT_PASSWORD"]; gsub(/\047/, "\047\047", pw); printf "password: \047%s\047\n", pw}' > "$${CFG}"
+          if nice -n 10 mongodump --config="$${CFG}" --host mongodb --port 27017 --username "$${MONGO_INITDB_ROOT_USERNAME}" --authenticationDatabase admin --db "$${MONGODB_DB}" --archive --gzip > "$${TMP}"; then
+            rm -f "$${CFG}"
+            mv "$${TMP}" "$${OUT}"
+            find /backups -type f -name 'geopactum_*.archive.gz' -mtime +"$${BACKUP_RETENTION_DAYS}" -delete
+            echo "Backup saved: $${OUT}"
+          else
+            rm -f "$${CFG}" "$${TMP}"
+            echo "ERROR: MongoDB backup failed at $${TS}" >&2
+          fi
+          sleep "$${BACKUP_INTERVAL_SECONDS}"
+        done
+    networks:
+      - internal
+    deploy:
+      resources:
+        limits:
+          cpus: "0.2"
+          memory: 128M
+          pids: 64
+        reservations:
+          cpus: "0.05"
+          memory: 32M
+
+  redis:
+    image: redis:7.2-alpine
+    user: redis
+    restart: unless-stopped
+    logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    command:
+      [
+        "sh",
+        "-c",
+        "printf 'requirepass %s\\n' \"$$REDIS_PASSWORD\" | redis-server - --appendonly yes --maxmemory 256mb --maxmemory-policy volatile-lru",
+      ]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
+    networks:
+      - internal
+    deploy:
+      resources:
+        limits:
+          cpus: "0.2"
+          memory: 256M
+          pids: 64
+        reservations:
+          cpus: "0.2"
+          memory: 128M
+
+  backend:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    logging: *default-logging
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      ENVIRONMENT: ${ENVIRONMENT:-production}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      MONGODB_URL: ${MONGODB_URL:?MONGODB_URL is required}
+      MONGODB_DB: ${MONGODB_DB:-strategy_game}
+      MONGODB_SERVER_SELECTION_TIMEOUT_MS: ${MONGODB_SERVER_SELECTION_TIMEOUT_MS:-5000}
+      MONGODB_CONNECT_TIMEOUT_MS: ${MONGODB_CONNECT_TIMEOUT_MS:-5000}
+      MONGODB_SOCKET_TIMEOUT_MS: ${MONGODB_SOCKET_TIMEOUT_MS:-10000}
+      MONGODB_MAX_POOL_SIZE: ${MONGODB_MAX_POOL_SIZE:-25}
+      MONGODB_MIN_POOL_SIZE: ${MONGODB_MIN_POOL_SIZE:-3}
+      REDIS_URL: ${REDIS_URL:?REDIS_URL is required}
+      REDIS_SOCKET_TIMEOUT_SECONDS: ${REDIS_SOCKET_TIMEOUT_SECONDS:-5.0}
+      REDIS_SOCKET_CONNECT_TIMEOUT_SECONDS: ${REDIS_SOCKET_CONNECT_TIMEOUT_SECONDS:-5.0}
+      REDIS_HEALTH_CHECK_INTERVAL_SECONDS: ${REDIS_HEALTH_CHECK_INTERVAL_SECONDS:-30}
+      CORS_ORIGINS: ${CORS_ORIGINS:?CORS_ORIGINS is required}
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:?ALLOWED_HOSTS is required}
+      TRUSTED_PROXY_CIDRS: ${TRUSTED_PROXY_CIDRS:-127.0.0.1/32,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
+      SESSION_SECRET_KEY: ${SESSION_SECRET_KEY:?SESSION_SECRET_KEY is required}
+      SESSION_TOKEN_TTL_SECONDS: ${SESSION_TOKEN_TTL_SECONDS:-86400}
+      REQUIRE_SESSION_TOKEN: ${REQUIRE_SESSION_TOKEN:-true}
+      MAX_ACTIVE_ROOMS: ${MAX_ACTIVE_ROOMS:-40}
+      HTTP_RATE_LIMIT_WINDOW_SECONDS: ${HTTP_RATE_LIMIT_WINDOW_SECONDS:-60}
+      HTTP_RATE_LIMIT_MAX_REQUESTS: ${HTTP_RATE_LIMIT_MAX_REQUESTS:-120}
+      LOBBY_RATE_LIMIT_WINDOW_SECONDS: ${LOBBY_RATE_LIMIT_WINDOW_SECONDS:-60}
+      LOBBY_RATE_LIMIT_MAX_CONNECTIONS: ${LOBBY_RATE_LIMIT_MAX_CONNECTIONS:-30}
+      GAME_RATE_LIMIT_WINDOW_SECONDS: ${GAME_RATE_LIMIT_WINDOW_SECONDS:-60}
+      GAME_RATE_LIMIT_MAX_CONNECTIONS: ${GAME_RATE_LIMIT_MAX_CONNECTIONS:-60}
+      WS_MAX_MESSAGE_BYTES: ${WS_MAX_MESSAGE_BYTES:-65536}
+      WS_MAX_MESSAGES_PER_SECOND: ${WS_MAX_MESSAGES_PER_SECOND:-20}
+      GAME_TOTAL_ROUNDS: ${GAME_TOTAL_ROUNDS:-90}
+      GAME_ROUND_DURATION_SECONDS: ${GAME_ROUND_DURATION_SECONDS:-20}
+      GAME_END_ROUND_GRACE_SECONDS: ${GAME_END_ROUND_GRACE_SECONDS:-2.5}
+      GAME_REGION_SELECTION_SECONDS: ${GAME_REGION_SELECTION_SECONDS:-20}
+      GAME_REDIS_TTL_SECONDS: ${GAME_REDIS_TTL_SECONDS:-3600}
+      ROOM_CLEANUP_INTERVAL_SECONDS: ${ROOM_CLEANUP_INTERVAL_SECONDS:-120}
+      ROUND_HISTORY_TTL_DAYS: ${ROUND_HISTORY_TTL_DAYS:-1}
+      PUBSUB_RETRY_BASE_DELAY_SECONDS: ${PUBSUB_RETRY_BASE_DELAY_SECONDS:-0.25}
+      PUBSUB_RETRY_MAX_DELAY_SECONDS: ${PUBSUB_RETRY_MAX_DELAY_SECONDS:-5.0}
+      ENABLE_METRICS: ${ENABLE_METRICS:-true}
+      METRICS_TOKEN: ${METRICS_TOKEN:?METRICS_TOKEN is required}
+    networks:
+      - internal
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 512M
+          pids: 128
+        reservations:
+          cpus: "0.5"
+          memory: 384M
+
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    logging: *default-logging
+    read_only: true
+    tmpfs:
+      - /var/cache/nginx:mode=1777
+      - /var/run:mode=1777
+      - /tmp:mode=1777
+      - /etc/nginx/conf.d:mode=1777
+      - /etc/nginx/snippets:mode=1777
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+      - CHOWN
+      - SETGID
+      - SETUID
+      - DAC_OVERRIDE
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+      NGINX_CONF_FILE: ${NGINX_CONF_FILE:-./nginx/default-tls.conf.template}
+    ports:
+      - "${NGINX_HTTP_PORT:-80}:80"
+      - "${NGINX_HTTPS_PORT:-443}:443"
+    volumes:
+      - ./nginx:/etc/nginx/custom:ro
+      - ./nginx/ssl:/etc/nginx/ssl:ro
+      - ./certbot/www:/var/www/certbot:ro
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        TEMPLATE="/etc/nginx/custom/$${NGINX_CONF_FILE#./nginx/}"
+        sed "s|\$${DOMAIN}|$${DOMAIN}|g" "$$TEMPLATE" > /etc/nginx/conf.d/default.conf
+        cp /etc/nginx/custom/security-headers*.conf /etc/nginx/custom/app-locations.conf /etc/nginx/snippets/
+        (while true; do sleep 43200; nginx -s reload || true; done) &
+        exec nginx -g 'daemon off;'
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/nginx-health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    networks:
+      - internal
+      - edge
+    deploy:
+      resources:
+        limits:
+          cpus: "0.2"
+          memory: 128M
+          pids: 64
+        reservations:
+          cpus: "0.15"
+          memory: 48M
+
+  certbot:
+    image: certbot/certbot:v2.11.0
+    profiles: ["tls"]
+    restart: unless-stopped
+    logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - SETUID
+      - SETGID
+      - DAC_OVERRIDE
+    depends_on:
+      - nginx
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+      CERTBOT_EMAIL: ${CERTBOT_EMAIL:-}
+    volumes:
+      - ./certbot/www:/var/www/certbot
+      - ./certbot/conf:/etc/letsencrypt
+      - ./nginx/ssl:/etc/nginx/ssl
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        trap exit TERM
+        while true; do
+          if [ ! -f "/etc/letsencrypt/live/$${DOMAIN}/fullchain.pem" ] && [ "$${DOMAIN}" != "localhost" ] && [ -n "$${CERTBOT_EMAIL}" ]; then
+            certbot certonly --webroot -w /var/www/certbot --email "$${CERTBOT_EMAIL}" --agree-tos --no-eff-email -d "$${DOMAIN}" --non-interactive || true
+          fi
+          certbot renew --webroot -w /var/www/certbot --non-interactive --quiet || true
+          if [ -f "/etc/letsencrypt/live/$${DOMAIN}/fullchain.pem" ] && [ -f "/etc/letsencrypt/live/$${DOMAIN}/privkey.pem" ]; then
+            cp -L "/etc/letsencrypt/live/$${DOMAIN}/fullchain.pem" /etc/nginx/ssl/fullchain.pem
+            cp -L "/etc/letsencrypt/live/$${DOMAIN}/privkey.pem" /etc/nginx/ssl/privkey.pem
+          fi
+          sleep 43200
+        done
+    networks:
+      - edge
+    deploy:
+      resources:
+        limits:
+          cpus: "0.1"
+          memory: 128M
+          pids: 32
+
+volumes:
+  mongodb_data:
+  redis_data:
+
+networks:
+  internal:
+    name: geopactum_internal
+    driver: bridge
+    internal: true
+  edge:
+    name: geopactum_edge
+    driver: bridge

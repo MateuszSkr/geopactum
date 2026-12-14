@@ -1,0 +1,109 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  /* DARK MODE (Domyślny) */
+  --bg-primary: #06080a;
+  --bg-surface: #0a0d14;
+  --bg-surface-hover: #0c101a;
+  --bg-surface-alt: #070a0f;
+  --border-tactical: #1e293b;
+  --border-tactical-accent: #334155;
+  --text-main: #f1f5f9;
+  --text-body: #94a3b8;
+  --text-muted: #64748b;
+  --accent-primary: #f59e0b;
+  --accent-primary-hover: #fbbf24;
+  --accent-bg: rgba(245, 158, 11, 0.1);
+  --grid-line: #1e293b;
+  --vignette-color: #06080a;
+}
+
+html.light, [data-theme="light"] {
+  /* LIGHT MODE (Sztabowy) */
+  --bg-primary: #f6f5f0;
+  --bg-surface: #ffffff;
+  --bg-surface-hover: #f1ede4;
+  --bg-surface-alt: #ede8df;
+  --border-tactical: #cbd5e1;
+  --border-tactical-accent: #94a3b8;
+  --text-main: #0f172a;
+  --text-body: #334155;
+  --text-muted: #64748b;
+  --accent-primary: #b45309;
+  --accent-primary-hover: #92400e;
+  --accent-bg: rgba(217, 119, 6, 0.12);
+  --grid-line: #cbd5e1;
+  --vignette-color: #f6f5f0;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background-color: var(--bg-primary);
+  color: var(--text-body);
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+  background: transparent;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: rgba(148, 163, 184, 0.4);
+  border-radius: 9999px;
+  border: 2px solid transparent;
+}
+
+html.dark ::-webkit-scrollbar-thumb {
+  background-color: rgba(255, 255, 255, 0.3);
+}
+
+@layer base {
+  body {
+    @apply font-sans antialiased;
+  }
+}
+
+@layer components {
+  .btn-primary {
+    @apply bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-medium py-3 px-6 rounded-lg transition-colors duration-200 shadow-lg hover:shadow-xl transform hover:scale-105;
+  }
+
+  .btn-secondary {
+    @apply bg-gray-600 hover:bg-gray-700 active:bg-gray-800 text-white font-medium py-2 px-4 rounded-lg transition-colors duration-200;
+  }
+
+  .card {
+    @apply bg-white/10 backdrop-blur-md rounded-xl border border-white/20 shadow-xl;
+  }
+
+  .game-territory {
+    @apply relative cursor-pointer transition-all duration-200 hover:scale-105 hover:shadow-lg;
+  }
+
+  .territory-owned {
+    @apply ring-2 ring-blue-400 shadow-blue-400/50;
+  }
+
+  .territory-enemy {
+    @apply ring-2 ring-red-400 shadow-red-400/50;
+  }
+
+  .territory-neutral {
+    @apply ring-2 ring-gray-400 shadow-gray-400/50;
+  }
+}

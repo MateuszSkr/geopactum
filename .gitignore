@@ -1,0 +1,55 @@
+# --- Environment & Secrets ---
+.env
+.env.*
+!**/.env.example
+backend/deploy/monitoring/metrics_token
+.cursorignore
+
+# --- TLS Certificates & Keys ---
+backend/deploy/nginx/ssl/*
+!backend/deploy/nginx/ssl/.gitkeep
+*.pem
+*.key
+*.crt
+*.p12
+
+# --- Backups & Audit Artifacts ---
+backend/deploy/backups/
+*.archive.gz
+*.sql.gz
+*.bson
+*.dump
+.readiness-audit/
+
+# --- Python / Backend ---
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.coverage
+htmlcov/
+coverage.xml
+.agents/
+
+# --- Node / Frontend ---
+frontend/node_modules/
+frontend/dist/
+frontend/.wrangler/
+*.local
+.vite/
+
+# --- Logs & OS / IDE ---
+*.log
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+.ruff_cache/
+.mypy_cache/
+dump.rdb
+
+backend/deploy/certbot/
+

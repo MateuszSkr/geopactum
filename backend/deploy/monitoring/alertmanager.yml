@@ -1,0 +1,23 @@
+route:
+  group_by: ["alertname", "severity"]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+  receiver: discord-alerts
+  routes:
+    - matchers:
+        - severity="critical"
+      repeat_interval: 1h
+
+receivers:
+  - name: discord-alerts
+    discord_configs:
+      - webhook_url_file: /tmp/discord_webhook_url
+        send_resolved: true
+        title: '[{{ .Status | toUpper }}{{ if eq .Status "firing" }}:{{ .Alerts.Firing | len }}{{ end }}] {{ .CommonLabels.alertname }} ({{ .CommonLabels.severity | default "info" }})'
+        message: |-
+          {{ range .Alerts }}
+          **{{ .Annotations.summary }}**
+          {{ if .Annotations.description }}{{ .Annotations.description }}
+          {{ end }}Severity: `{{ .Labels.severity | default "unknown" }}` | Status: `{{ .Status }}`
+          {{ end }}

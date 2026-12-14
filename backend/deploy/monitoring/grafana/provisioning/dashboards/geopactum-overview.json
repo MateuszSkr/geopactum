@@ -1,0 +1,110 @@
+{
+  "title": "Geopactum Backend & Infra Overview",
+  "uid": "geopactum-overview",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "15s",
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Active Games",
+      "gridPos": {"x": 0, "y": 0, "w": 6, "h": 4},
+      "targets": [{"expr": "geopactum_active_games", "refId": "A"}]
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Active Game WebSockets",
+      "gridPos": {"x": 6, "y": 0, "w": 6, "h": 4},
+      "targets": [{"expr": "geopactum_active_ws_connections{channel=\"game\"}", "refId": "A"}]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Active Lobby WebSockets",
+      "gridPos": {"x": 12, "y": 0, "w": 6, "h": 4},
+      "targets": [{"expr": "geopactum_active_ws_connections{channel=\"lobby\"}", "refId": "A"}]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Process RSS Memory (MB)",
+      "gridPos": {"x": 18, "y": 0, "w": 6, "h": 4},
+      "targets": [{"expr": "geopactum_process_resident_memory_bytes / 1048576", "refId": "A"}]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "HTTP Request Rate by Status",
+      "gridPos": {"x": 0, "y": 4, "w": 12, "h": 8},
+      "targets": [{"expr": "sum by (status) (rate(geopactum_http_requests_total[1m]))", "legendFormat": "{{status}}", "refId": "A"}]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Round Resolution Latency p95 (s)",
+      "gridPos": {"x": 12, "y": 4, "w": 12, "h": 8},
+      "targets": [{"expr": "histogram_quantile(0.95, sum(rate(geopactum_round_processing_duration_seconds_bucket[5m])) by (le))", "legendFormat": "p95", "refId": "A"}]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "HTTP Latency p95 (s)",
+      "gridPos": {"x": 0, "y": 12, "w": 12, "h": 8},
+      "targets": [{"expr": "histogram_quantile(0.95, sum(rate(geopactum_http_request_duration_seconds_bucket[5m])) by (le))", "legendFormat": "p95", "refId": "A"}]
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Games Lifecycle (Started / Finished / Abandoned)",
+      "gridPos": {"x": 12, "y": 12, "w": 12, "h": 8},
+      "targets": [
+        {"expr": "geopactum_games_started_total", "legendFormat": "started", "refId": "A"},
+        {"expr": "geopactum_games_finished_total", "legendFormat": "finished", "refId": "B"},
+        {"expr": "geopactum_games_abandoned_total", "legendFormat": "abandoned", "refId": "C"},
+        {"expr": "geopactum_games_crashed_total", "legendFormat": "crashed", "refId": "D"}
+      ]
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "Pub/Sub Errors & Rate Limit Fallbacks",
+      "gridPos": {"x": 0, "y": 20, "w": 12, "h": 8},
+      "targets": [
+        {"expr": "rate(geopactum_pubsub_publish_errors_total[5m])", "legendFormat": "pubsub_errors/s", "refId": "A"},
+        {"expr": "rate(geopactum_rate_limit_fallbacks_total[5m])", "legendFormat": "ratelimit_fallbacks/s", "refId": "B"}
+      ]
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "WebSocket Rejections by Reason",
+      "gridPos": {"x": 12, "y": 20, "w": 12, "h": 8},
+      "targets": [
+        {"expr": "sum by (reason) (rate(geopactum_ws_rejected_total[5m]))", "legendFormat": "{{reason}}", "refId": "A"}
+      ]
+    },
+    {
+      "id": 11,
+      "type": "timeseries",
+      "title": "Redis Memory Usage vs Maxmemory",
+      "gridPos": {"x": 0, "y": 28, "w": 12, "h": 8},
+      "targets": [
+        {"expr": "redis_memory_used_bytes / 1048576", "legendFormat": "used_mb", "refId": "A"},
+        {"expr": "redis_memory_max_bytes / 1048576", "legendFormat": "max_mb", "refId": "B"}
+      ]
+    },
+    {
+      "id": 12,
+      "type": "timeseries",
+      "title": "Nginx Active Connections & Host RAM Free (%)",
+      "gridPos": {"x": 12, "y": 28, "w": 12, "h": 8},
+      "targets": [
+        {"expr": "nginx_connections_active", "legendFormat": "nginx_active_conn", "refId": "A"},
+        {"expr": "(node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) * 100", "legendFormat": "host_free_ram_pct", "refId": "B"}
+      ]
+    }
+  ]
+}
+

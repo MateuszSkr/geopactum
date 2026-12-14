@@ -1,0 +1,138 @@
+groups:
+  - name: geopactum-production-alerts
+    rules:
+      - alert: GeopactumBackendDown
+        expr: up{job="geopactum-backend"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Geopactum backend target is unreachable"
+
+      - alert: GeopactumRedisDown
+        expr: up{job="redis"} == 0 or redis_up == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Redis instance is unreachable"
+
+      - alert: GeopactumHighHttp5xxRate
+        expr: sum(rate(geopactum_http_requests_total{status=~"5.."}[5m])) > 0.5
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Elevated HTTP 5xx error rate on Geopactum backend"
+
+      - alert: GeopactumPubSubPublishFailures
+        expr: increase(geopactum_pubsub_publish_errors_total[5m]) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Redis Pub/Sub publish errors detected"
+
+      - alert: GeopactumSlowRoundResolution
+        expr: histogram_quantile(0.95, sum(rate(geopactum_round_processing_duration_seconds_bucket[5m])) by (le)) > 2.0
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "95th percentile round resolution latency exceeds 2s"
+
+      - alert: GeopactumBackendHighMemory
+        expr: geopactum_process_resident_memory_bytes > 419430400
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Geopactum backend RSS memory exceeds 400 MiB (container limit 512 MiB)"
+
+      - alert: GeopactumBackendCriticalMemory
+        expr: geopactum_process_resident_memory_bytes > 482344960
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Geopactum backend RSS memory exceeds 460 MiB (OOM kill risk)"
+
+      - alert: GeopactumHighActiveRooms
+        expr: geopactum_active_games >= 34
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Active game rooms approaching default limit ({{ $value }} / 40 active)"
+
+      - alert: GeopactumHighWsRejections
+        expr: sum(increase(geopactum_ws_rejected_total[5m])) > 20
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Spike in rejected WebSocket connections (>20 in 5m)"
+
+      - alert: GeopactumRedisHighMemory
+        expr: redis_memory_max_bytes > 0 and (redis_memory_used_bytes / redis_memory_max_bytes) > 0.85
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Redis memory usage exceeds 85% of maxmemory (256 MB)"
+
+      - alert: GeopactumRedisKeyEvictions
+        expr: increase(redis_evicted_keys_total[5m]) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Redis is evicting keys due to maxmemory pressure"
+
+      - alert: HostLowMemory
+        expr: (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) < 0.12
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Host available RAM dropped below 12%"
+
+      - alert: HostLowDiskSpace
+        expr: (node_filesystem_avail_bytes{mountpoint="/",fstype!~"tmpfs|overlay|squashfs|rootfs"} / node_filesystem_size_bytes{mountpoint="/",fstype!~"tmpfs|overlay|squashfs|rootfs"}) < 0.15
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Host root filesystem has less than 15% free space"
+
+      - alert: GeopactumGamesCrashed
+        expr: increase(geopactum_games_crashed_total[5m]) > 0
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: "One or more active game loops crashed unexpectedly"
+
+      - alert: GeopactumRateLimitFallbacks
+        expr: increase(geopactum_rate_limit_fallbacks_total[5m]) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Rate limiter fell back to local memory due to Redis errors"
+
+      - alert: GeopactumDbWriteErrors
+        expr: increase(geopactum_db_write_errors_total[5m]) > 0
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Background MongoDB round state writes failed after retries"
+
+      - alert: GeopactumNginxDown
+        expr: up{job="nginx"} == 0 or nginx_up == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Nginx edge proxy / exporter is unreachable"
